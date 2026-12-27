@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 462" width="1280" height="462" font-family="Segoe UI, Helvetica, Arial, sans-serif">
-<title>Dock by Memro — Give every coding agent its own workspace.</title>
+<title>Dock by Memro: a workspace of its own for every coding agent.</title>
 <defs><pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="white" stroke-opacity=".075"/></pattern></defs>
 <rect width="1280" height="462" rx="18" fill="#5746D5"/>
 <rect width="1280" height="462" rx="18" fill="url(#grid)"/>
 <g transform="translate(38 24) scale(.85)"><path fill="white" d="M20 1 39 11 20 21 1 11Z"/><path fill="#c4bfff" d="m1 16 19 10 19-10v6L20 32 1 22Z"/><path fill="#77ebce" d="m1 26 19 10 19-10v5L20 41 1 31Z"/></g>
 <text x="81" y="50" font-size="24" font-weight="650" fill="white">Dock <tspan font-size="17" font-weight="400" fill="#e0dbff">by Memro</tspan></text>
 <text x="640" y="109" font-size="14" text-anchor="middle" fill="#e0dcff" font-family="Consolas, monospace" letter-spacing="2.5">LOCAL LINUX WORKSPACES</text>
-<text x="640" y="179" font-size="66" text-anchor="middle" fill="white" font-family="Georgia, Times New Roman, serif" letter-spacing="-1">Give every coding agent</text>
-<text x="640" y="246" font-size="66" text-anchor="middle" fill="white" font-family="Georgia, Times New Roman, serif" letter-spacing="-1">its own workspace.</text>
-<text x="640" y="298" font-size="21" text-anchor="middle" fill="white" >Install tools, run tests and roll back changes.</text>
-<text x="640" y="326" font-size="21" text-anchor="middle" fill="white" >Keep your files and packages between sessions.</text>
+<text x="640" y="179" font-size="66" text-anchor="middle" fill="white" font-family="Georgia, Times New Roman, serif" letter-spacing="-1">A workspace of its own</text>
+<text x="640" y="246" font-size="66" text-anchor="middle" fill="white" font-family="Georgia, Times New Roman, serif" letter-spacing="-1">for every coding agent.</text>
+<text x="640" y="298" font-size="21" text-anchor="middle" fill="white" >Persistent Linux workspaces on your machine, isolated with gVisor.</text>
+<text x="640" y="326" font-size="21" text-anchor="middle" fill="white" >Agents keep their files, packages and terminals, and pick up where they stopped.</text>
 <rect x="514" y="350" width="252" height="45" rx="11" fill="white" fill-opacity=".1" stroke="white" stroke-opacity=".4"/>
 <text x="640" y="379" font-size="18" text-anchor="middle" fill="white" font-family="Consolas, monospace"><tspan fill="#cfcaff">$ </tspan>./dock create demo</text>
 <text x="640" y="431" font-size="16" text-anchor="middle" fill="#eeebff" >Linux  ·  WSL2  ·  gVisor  ·  No Memro account</text>

@@ -1,6 +1,6 @@
 <picture>
   <source media="(max-width: 600px)" srcset="docs/assets/dock-banner-mobile.svg">
-  <img src="docs/assets/dock-banner.svg" width="100%" alt="Dock by Memro. Give every coding agent its own workspace. Local Linux workspaces with gVisor on Linux and WSL2.">
+  <img src="docs/assets/dock-banner.svg" width="100%" alt="Dock by Memro. A workspace of its own for every coding agent. Persistent Linux workspaces on your machine, isolated with gVisor. Agents keep their files, packages and terminals, and pick up where they stopped. Linux and WSL2.">
 </picture>
 
 <p align="center">
@@ -16,7 +16,7 @@
   <img src="docs/assets/dock-badges.svg" width="326" alt="Preview · Linux and WSL2 · gVisor">
 </p>
 
-Give two coding agents the same checkout and one can change a dependency while the other is running tests. **Dock gives each agent its own Linux workspace** with separate files, packages and processes. Run it on your machine, bring your own agent and connect over SSH. No Memro account required.
+Give two coding agents the same checkout and one can change a dependency while the other is running tests. **Dock gives every coding agent a workspace of its own**: a persistent Linux workspace with separate files, packages, processes and terminals, so it picks up where it stopped. Run it on your machine, bring your own agent and connect over SSH. No Memro account required.
 
 | When you want to… | With Dock |
 | --- | --- |

@@ -13,6 +13,12 @@ if ! limactl list --quiet 2>/dev/null | grep -qx "$vm"; then
   limactl create --name "$vm" --tty=false scripts/lima/dock.yaml
 fi
 [[ $(limactl list --format '{{.Status}}' "$vm") == Running ]] || limactl start --tty=false "$vm"
+# The VM's user services (agent recovery) started before provisioning added the
+# docker group, so restart the VM once to give them Docker access.
+if ! limactl shell "$vm" -- bash -c 'grep -qw "$(getent group docker | cut -d: -f3)" /proc/$(pgrep -u "$(id -u)" -x systemd | head -1)/status'; then
+  echo "Restarting the $vm VM once so agent recovery can use Docker..."
+  limactl stop "$vm" && limactl start --tty=false "$vm"
+fi
 echo "Copying Dock into the VM..."
 # Dock keeps workspaces on the VM's own disk; its source goes in ~/dock there.
 git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf - |

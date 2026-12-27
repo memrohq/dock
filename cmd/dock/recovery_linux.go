@@ -27,6 +27,64 @@ TimeoutStartSec=120
 WantedBy=default.target
 `
 
+// The watch runs every minute after startup: it brings back a workspace or agent
+// session that stopped, unless the person stopped it or the agent needs attention.
+const watchUnit = `[Unit]
+Description=Keep the local Dock agent running
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/dock/recover _watch
+TimeoutStartSec=120
+`
+const watchTimer = `[Unit]
+Description=Check the local Dock agent every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+
+[Install]
+WantedBy=timers.target
+`
+
+// agentStatus is what the guest's workspace-supervise last wrote.
+type agentStatus struct {
+	State   string `json:"state"`
+	Attempt int    `json:"attempt"`
+	Exit    *int   `json:"exit"`
+	At      string `json:"at"`
+}
+
+func statusPath(dir string) string { return filepath.Join(dir, ".dock-agent-status") }
+
+func readStatus(dir string) (agentStatus, bool) {
+	var s agentStatus
+	data, err := os.ReadFile(statusPath(dir))
+	if err != nil || json.Unmarshal(data, &s) != nil || s.State == "" {
+		return s, false
+	}
+	return s, true
+}
+
+// describe is the agent column of dock list and the agent line of dock status.
+func (s agentStatus) describe() string {
+	switch {
+	case s.State == "restarting" && s.Exit != nil:
+		return fmt.Sprintf("restarting (attempt %d, exit %d)", s.Attempt+1, *s.Exit)
+	case s.State == "needs-attention" && s.Exit != nil:
+		return fmt.Sprintf("needs attention (exit %d); dock up restarts it", *s.Exit)
+	case s.State == "exited" || s.State == "stopped":
+		if s.Exit != nil {
+			return fmt.Sprintf("%s (exit %d)", s.State, *s.Exit)
+		}
+	}
+	return s.State
+}
+
+// stoppedMarker records a dock stop, so the watch leaves that workspace alone.
+func stoppedMarker(root string) string { return filepath.Join(root, "stopped-by-user") }
+
 // Keep configuration and the recovery executable outside the guest bind mount.
 func replaceFile(path string, data []byte, mode os.FileMode) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".install-")
@@ -78,6 +136,9 @@ func configure(root, key string, args []string) error {
 			return err
 		}
 		// Leave the live workspace and its proxy alone.
+		watch := watchName(service)
+		_ = terminal("systemctl", "--user", "disable", "--now", watch+".timer")
+		_ = terminal("systemctl", "--user", "disable", watch+".service")
 		return terminal("systemctl", "--user", "disable", service)
 	}
 	if len(args) < 2 || args[0] != "enable" || args[1] == "" {
@@ -108,6 +169,25 @@ func configure(root, key string, args []string) error {
 	if err = terminal("systemctl", "--user", "enable", path); err != nil {
 		return err
 	}
+	watch := watchName(service)
+	// The same recovery command as the startup unit, with _watch for _recover.
+	execLine := strings.SplitN(strings.SplitN(body, "ExecStart=", 2)[1], "\n", 2)[0]
+	watchBody := strings.Replace(watchUnit, "%h/.local/share/dock/recover _watch", strings.Replace(execLine, " _recover", " _watch", 1), 1)
+	if env := envLines(body); env != "" {
+		watchBody = strings.Replace(watchBody, "[Service]\n", "[Service]\n"+env, 1)
+	}
+	if err = replaceFile(filepath.Join(root, watch+".service"), []byte(watchBody), 0600); err != nil {
+		return err
+	}
+	if err = replaceFile(filepath.Join(root, watch+".timer"), []byte(watchTimer), 0600); err != nil {
+		return err
+	}
+	if err = terminal("systemctl", "--user", "link", filepath.Join(root, watch+".service")); err != nil {
+		return err
+	}
+	if err = terminal("systemctl", "--user", "enable", "--now", filepath.Join(root, watch+".timer")); err != nil {
+		return err
+	}
 	if err = replaceFile(config, data, 0600); err != nil {
 		return err
 	}
@@ -128,4 +208,18 @@ func launch(id string, argv []string) error {
 	}
 	args := []string{"workspace-shell", "-c", `exec tmux new-session -d -s dock-agent /usr/local/bin/workspace-supervise "$@"`, "dock"}
 	return guestRun(id, false, append(args, argv...)...)
+}
+
+// watchName is the watch units' name for a recovery service: "memrohq-dock-agent-watch".
+func watchName(service string) string { return strings.TrimSuffix(service, ".service") + "-watch" }
+
+// envLines are the recovery unit's Environment= lines (the containerd backend's), for the watch.
+func envLines(body string) string {
+	var out strings.Builder
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(line, "Environment=") {
+			out.WriteString(line + "\n")
+		}
+	}
+	return out.String()
 }

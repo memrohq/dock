@@ -125,6 +125,9 @@ func listWorkspaces(base string) error {
 			agent = "invalid"
 		} else if argv != nil {
 			agent = "configured"
+			if s, ok := readStatus(w.dir); ok && id != "" {
+				agent = s.describe()
+			}
 		}
 		fmt.Printf("%-32s %-10s %s\n", name, status, agent)
 	}

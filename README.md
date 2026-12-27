@@ -127,6 +127,9 @@ are the same as on Linux. Workspaces live on the VM's own disk; nothing from
 your Mac is shared with them. Run the setup script again after `git pull` to
 update Dock in the VM. `limactl stop dock` frees the VM's memory, and the next
 `./dock` command starts it again. Set `DOCK_LIMA_INSTANCE` to use another VM name.
+With two checkouts on one Mac, give each its own folder in the VM, for example
+`DOCK_VM_DIR=dock-2 bash scripts/setup-macos.sh`; that checkout's `./dock` then
+uses `~/dock-2` and never replaces the other copy.
 
 ## Run an agent
 

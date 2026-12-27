@@ -460,6 +460,9 @@ func (w workspace) proxy(id string) (err error) {
 		return err
 	}
 	ready.Close()
+	done := make(chan struct{})
+	go w.observeBoard(ctx, done)
+	defer func() { cancel(); <-done }()
 	if native() {
 		return nativeWait(ctx, id)
 	}

@@ -1,1 +1,7 @@
 * text=auto eol=lf
+
+# The guest entry points are installed without filename extensions.
+image/workspace-apt linguist-language=Shell
+image/workspace-shell linguist-language=Shell
+image/workspace-supervise linguist-language=Shell
+image/workspace-browser linguist-language=JavaScript

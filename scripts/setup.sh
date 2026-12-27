@@ -20,4 +20,4 @@ if [[ -f cmd/dock/main_linux.go ]]; then
   go build -trimpath -o dock ./cmd/dock
 fi
 ./dock init
-echo "Guest built. From this directory run ./dock up and then ./dock ssh."
+[[ -n ${DOCK_INSTALLER:-} ]] || echo "Guest built. From this directory run ./dock up and then ./dock ssh."

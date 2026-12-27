@@ -48,7 +48,7 @@ if [[ " $available " != *" runsc "* ]]; then
   sudo systemctl restart docker
   [[ " $(runtimes) " == *" runsc "* ]] || fail "runsc not registered."
 fi
-bash "$bundle/scripts/setup.sh"
+DOCK_INSTALLER=1 bash "$bundle/scripts/setup.sh"
 "$bundle/dock" list
 mkdir -p "$HOME/.local/bin"
 install -m 0755 "$bundle/dock" "$HOME/.local/bin/dock.new.$$"

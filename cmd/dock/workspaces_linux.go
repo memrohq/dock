@@ -113,6 +113,11 @@ func listWorkspaces(base string) error {
 	fmt.Printf("%-32s %-10s %s\n", "NAME", "STATUS", "AGENT")
 	for _, name := range names {
 		w := workspaceFor(base, name)
+		l, err := loadLimits(filepath.Dir(w.dir))
+		if err != nil {
+			return err
+		}
+		w.limits = &l
 		id, err := w.lookup()
 		if err != nil {
 			return err
@@ -125,7 +130,7 @@ func listWorkspaces(base string) error {
 			agent = "invalid"
 		} else if argv != nil {
 			agent = "configured"
-			if s, ok := readStatus(w.dir); ok && id != "" {
+			if s, ok := readStatus(w.data()); ok && id != "" {
 				agent = s.describe()
 			}
 		}

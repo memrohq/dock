@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
@@ -22,6 +23,24 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) == 1 && args[0] == "setup" {
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		exe, err = filepath.EvalSymlinks(exe)
+		if err != nil {
+			return err
+		}
+		script := filepath.Join(filepath.Dir(filepath.Dir(exe)), "libexec", "scripts", "setup-macos.sh")
+		if _, err = os.Stat(script); err != nil {
+			return errors.New("dock setup requires the Homebrew install. In a checkout run bash scripts/setup-macos.sh")
+		}
+		cmd := exec.Command("bash", script)
+		cmd.Env = append(os.Environ(), "DOCK_PREBUILT="+exe)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		return cmd.Run()
+	}
 	vm := os.Getenv("DOCK_LIMA_INSTANCE")
 	if vm == "" {
 		vm = "dock"
@@ -31,7 +50,7 @@ func run(args []string) error {
 	}
 	status, err := exec.Command("limactl", "list", "--format", "{{.Status}}", vm).Output()
 	if err != nil || strings.TrimSpace(string(status)) == "" {
-		return fmt.Errorf("no %s VM yet: run bash scripts/setup-macos.sh", vm)
+		return fmt.Errorf("no %s VM yet: run dock setup or bash scripts/setup-macos.sh in a checkout", vm)
 	}
 	if strings.TrimSpace(string(status)) != "Running" {
 		start := exec.Command("limactl", "start", "--tty=false", vm)

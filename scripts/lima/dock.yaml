@@ -1,0 +1,45 @@
+# Dock's Linux VM on macOS (scripts/setup-macos.sh creates it).
+# gVisor needs Linux, so on a Mac Dock runs inside this VM, as it does in WSL2.
+base: template:ubuntu-24.04
+vmType: vz
+cpus: 4
+memory: 6GiB
+disk: 40GiB
+# Nothing from the Mac is shared: workspaces live on the VM's own disk, and
+# setup copies the Dock source in.
+mounts: []
+containerd:
+  system: false
+  user: false
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    export DEBIAN_FRONTEND=noninteractive
+    command -v runsc >/dev/null && command -v go >/dev/null && exit 0
+    apt-get update
+    apt-get install -y docker.io git openssh-client curl ca-certificates gnupg
+    # gVisor's runsc, from gVisor's own apt repository, registered with Docker.
+    curl -fsSL https://gvisor.dev/archive.key | gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" > /etc/apt/sources.list.d/gvisor.list
+    apt-get update
+    apt-get install -y runsc
+    runsc install
+    systemctl restart docker
+    usermod -aG docker "{{.User}}"
+    # Go, for building Dock from source (go.mod needs 1.26).
+    arch=$(dpkg --print-architecture)
+    curl -fsSL "https://go.dev/dl/go1.26.0.linux-${arch}.tar.gz" -o /tmp/go.tgz
+    want=$(curl -fsSL "https://go.dev/dl/?mode=json&include=all" | python3 -c "import json,sys;print(next(f['sha256'] for r in json.load(sys.stdin) for f in r['files'] if f['filename']=='go1.26.0.linux-${arch}.tar.gz'))")
+    echo "${want}  /tmp/go.tgz" | sha256sum -c -
+    rm -rf /usr/local/go && tar -C /usr/local -xzf /tmp/go.tgz && rm /tmp/go.tgz
+    ln -sf /usr/local/go/bin/go /usr/local/bin/go
+probes:
+- description: Docker with gVisor's runsc runtime
+  script: |
+    #!/bin/bash
+    set -eux -o pipefail
+    # No {{ }} here: Lima reads this file as a template.
+    timeout 900 bash -c 'until sudo docker info 2>/dev/null | grep -q runsc && command -v go; do sleep 5; done'
+  hint: See /var/log/cloud-init-output.log inside the VM.

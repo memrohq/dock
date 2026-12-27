@@ -54,6 +54,10 @@ func connectSSH(id string, args []string) error {
 	}
 	proxy := "ProxyCommand=" + strings.Join(guestExec(id, false, "/usr/local/bin/dock-sshd", base64.StdEncoding.EncodeToString(key.Marshal())), " ")
 	opts := []string{"-F", "/dev/null", "-i", identity, "-o", "IdentityAgent=none", "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + known, "-o", proxy, "--", "dock@dock.local"}
+	// "dock ssh -- COMMAND": the -- ends Dock's options and isn't part of the command.
+	if len(args) > 0 && args[0] == "--" {
+		args = args[1:]
+	}
 	if len(args) > 0 {
 		opts = append(opts, strings.Join(args, " "))
 	}

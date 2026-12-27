@@ -1,6 +1,6 @@
 <picture>
   <source media="(max-width: 600px)" srcset="docs/assets/dock-banner-mobile.svg">
-  <img src="docs/assets/dock-banner.svg" width="100%" alt="Dock by Memro. A workspace of its own for every coding agent. Persistent Linux workspaces on your machine, isolated with gVisor. Agents keep their files, packages and terminals, and pick up where they stopped. Linux and WSL2.">
+  <img src="docs/assets/dock-banner.svg" width="100%" alt="Dock by Memro. A workspace of its own for every coding agent. Persistent Linux workspaces on your machine, isolated with gVisor. Agents keep their files, packages and terminals, and pick up where they stopped. Linux, WSL2 and macOS.">
 </picture>
 
 <p align="center">
@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/dock-badges.svg" width="326" alt="Preview · Linux and WSL2 · gVisor">
+  <img src="docs/assets/dock-badges.svg" width="386" alt="Preview · Linux, WSL2 and macOS · gVisor">
 </p>
 
 Give two coding agents the same checkout and one can change a dependency while the other is running tests. **Dock gives every coding agent a workspace of its own**: a persistent Linux workspace with separate files, packages, processes and terminals, so it picks up where it stopped. Run it on your machine, bring your own agent and connect over SSH. No Memro account required.
@@ -92,6 +92,29 @@ terminal, use `./dock shell demo`.
 
 From VS Code on Windows, open PowerShell in this checkout and run
 `wsl -- ./dock up demo` and `wsl -- ./dock ssh demo` after building in WSL.
+
+### On macOS
+
+gVisor needs Linux, so on a Mac Dock runs inside a small Linux VM, as it does
+in WSL2 on Windows. [Lima](https://lima-vm.io) runs the VM with Apple's own
+virtualization, on Apple Silicon and Intel. You need Lima and Go 1.26+:
+
+```sh
+brew install lima go
+git clone https://github.com/memrohq/dock.git
+cd dock
+bash scripts/setup-macos.sh
+./dock create demo
+./dock ssh demo
+```
+
+The first run creates a VM named `dock` (Ubuntu with Docker and gVisor, from
+[`scripts/lima/dock.yaml`](scripts/lima/dock.yaml)) and takes a few minutes.
+`./dock` on the Mac passes every command to Dock in the VM, so the commands
+are the same as on Linux. Workspaces live on the VM's own disk; nothing from
+your Mac is shared with them. Run the setup script again after `git pull` to
+update Dock in the VM. `limactl stop dock` frees the VM's memory, and the next
+`./dock` command starts it again. Set `DOCK_LIMA_INSTANCE` to use another VM name.
 
 ## Run an agent
 
@@ -273,7 +296,7 @@ Yes. The [experimental containerd backend](#standalone-containerd) uses gVisor a
 
 ### Does Dock work on macOS?
 
-This preview runs on Linux and Windows through WSL2. Native macOS support is outside this release.
+Yes, through a Linux VM: see [On macOS](#on-macos). gVisor itself needs Linux, so Dock runs inside a Lima VM on the Mac, as it does in WSL2 on Windows.
 
 ## Isolation and limits
 

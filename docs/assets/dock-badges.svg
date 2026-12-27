@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="326" height="22" viewBox="0 0 326 22" font-family="Arial, sans-serif" font-size="12" text-anchor="middle" fill="white">
-<title>Preview · Linux and WSL2 · gVisor</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="386" height="22" viewBox="0 0 386 22" font-family="Arial, sans-serif" font-size="12" text-anchor="middle" fill="white">
+<title>Preview · Linux, WSL2 and macOS · gVisor</title>
 <rect width="104" height="22" rx="5" fill="#5746d5"/><text x="52" y="15">Preview</text>
-<rect x="112" width="132" height="22" rx="5" fill="#343349"/><text x="178" y="15">Linux + WSL2</text>
-<rect x="252" width="74" height="22" rx="5" fill="#137966"/><text x="289" y="15">gVisor</text>
+<rect x="112" width="192" height="22" rx="5" fill="#343349"/><text x="208" y="15">Linux + WSL2 + macOS</text>
+<rect x="312" width="74" height="22" rx="5" fill="#137966"/><text x="349" y="15">gVisor</text>
 </svg>

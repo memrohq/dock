@@ -1,19 +1,37 @@
 #!/bin/bash
 # Explicitly opt a restart-safe command into recovery. Never retry on user cancellation.
+# Only quick failures count: a run that lasted five minutes was healthy, so the
+# count starts again. The state is written to /workspace/.dock-agent-status for
+# dock list and dock status, and for the host's watch.
 set -uo pipefail
 if (( $# == 0 )); then echo 'Usage: workspace-supervise COMMAND [ARG...]' >&2; exit 2; fi
-for attempt in 1 2 3; do
-    export DOCK_RUN_ATTEMPT=$attempt
-    "$@" && exit 0
+status_file=/workspace/.dock-agent-status
+healthy_after=${DOCK_HEALTHY_AFTER:-300}
+say() { # state attempt exit
+    printf '{"state":"%s","attempt":%d,"exit":%s,"at":"%s"}\n' "$1" "$2" "$3" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        > "$status_file.tmp" 2>/dev/null && mv -f "$status_file.tmp" "$status_file" 2>/dev/null
+    return 0
+}
+quick=0
+while :; do
+    export DOCK_RUN_ATTEMPT=$((quick + 1))
+    say running "$quick" null
+    started=$SECONDS
+    "$@"
     status=$?
+    if (( status == 0 )); then say exited "$quick" 0; exit 0; fi
     case "$status" in
-        126|127|129|130|143) exit "$status" ;;
+        126|127|129|130|143) say stopped "$quick" "$status"; exit "$status" ;;
     esac
-    if (( attempt == 3 )); then
-        echo 'Needs attention: command failed three times. Check the workspace before restarting.' >&2
+    (( SECONDS - started >= healthy_after )) && quick=0
+    quick=$((quick + 1))
+    if (( quick >= 3 )); then
+        say needs-attention "$quick" "$status"
+        echo 'Needs attention: command failed three times in a row. Check the workspace, then run dock up.' >&2
         exit "$status"
     fi
-    delay=$((1 << (attempt - 1)))
+    delay=$((1 << (quick - 1)))
+    say restarting "$quick" "$status"
     echo "Command exited with status $status. Retrying in $delay seconds." >&2
     sleep "$delay" || exit 1
 done

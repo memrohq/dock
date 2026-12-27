@@ -255,11 +255,21 @@ Each service start and each `dock up` restores the workspace and launches the
 saved command if the dock-agent tmux session is absent. This starts a fresh
 process. Conversation or task resumption depends on the agent. Arguments are
 stored in plaintext on the host, so keep secrets out of the command. The guest
-supervisor retries ordinary failures up to three total attempts. An intentional
-exit ends the session until the next start. The service retries startup errors
-every 30 seconds. It does not continuously monitor the runtime after startup.
+supervisor retries ordinary failures, and stops after three quick failures in a
+row (a run of five minutes or more resets the count). An intentional exit ends
+the session until the next start. The service retries startup errors every 30
+seconds.
 
-Use `systemctl --user status memrohq-dock-agent-demo.service` for startup diagnostics
+After startup, a watch checks every minute. If the workspace or the agent's
+tmux session is gone while the agent should be running, for example after the
+runtime restarted or the process was killed, the watch brings it back. It
+leaves alone a workspace you stopped with `./dock stop`, an agent that exited
+or was cancelled, and an agent that needs attention. `./dock list` and
+`./dock status demo` show the agent's state: running, restarting, exited, or
+needs attention. After fixing the cause, run `./dock up demo` to start it again.
+
+Use `systemctl --user status memrohq-dock-agent-demo.service` for startup diagnostics,
+`systemctl --user list-timers memrohq-dock-agent-demo-watch.timer` for the watch
 and `./dock -w demo run tmux ls` for live sessions. Run `./dock -w demo agent disable` to
 prevent future launches. The current session stays alive until you end it or
 run `./dock stop demo`. To change commands, disable recovery and end the old session

@@ -93,6 +93,17 @@ func run(args []string) error {
 	if args[0] == "agent" {
 		return configure(root, key, args[1:])
 	}
+	if args[0] == "_watch" {
+		// The watch revives only an agent meant to be running: not one that exited,
+		// was cancelled or needs attention, nor a workspace the person stopped.
+		if _, err := os.Stat(stoppedMarker(root)); err == nil {
+			return nil
+		}
+		if s, ok := readStatus(w.dir); ok && s.State != "running" && s.State != "restarting" {
+			return nil
+		}
+		args[0] = "_recover"
+	}
 	if args[0] == "_recover" {
 		if argv, err := readAgent(root); err != nil || argv == nil {
 			return err
@@ -156,8 +167,18 @@ func run(args []string) error {
 			status = "running " + id[:12]
 		}
 		fmt.Println(status, "-", w.dir)
+		if argv, _ := readAgent(root); argv != nil && id != "" {
+			if s, ok := readStatus(w.dir); ok {
+				fmt.Println("agent:", s.describe(), "since", s.At)
+			}
+		}
 		return nil
 	case "up", "_recover":
+		// Starting again, by hand or at startup, lifts a stop and a needs-attention state.
+		_ = os.Remove(stoppedMarker(root))
+		if s, ok := readStatus(w.dir); ok && s.State == "needs-attention" {
+			_ = os.Remove(statusPath(w.dir))
+		}
 		argv, err := readAgent(root)
 		if err != nil {
 			return err
@@ -180,6 +201,9 @@ func run(args []string) error {
 		}
 		return launch(id, argv)
 	case "stop":
+		if err = os.WriteFile(stoppedMarker(root), nil, 0600); err != nil {
+			return err
+		}
 		if id == "" {
 			return nil
 		}

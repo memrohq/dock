@@ -8,7 +8,7 @@ case $(uname -m) in
   aarch64|arm64) arch=arm64 ;;
   *) fail "Expected amd64 or arm64." ;;
 esac
-version=${DOCK_VERSION:-v0.1.0-preview.1}
+version=${DOCK_VERSION:-v0.1.0-preview.2}
 [[ $version =~ ^v[0-9][a-zA-Z0-9.-]*$ ]] || fail "Invalid release tag."
 for tool in docker curl tar sha256sum ssh ssh-keygen; do
   command -v "$tool" >/dev/null || fail "Install $tool first."

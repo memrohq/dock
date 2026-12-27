@@ -18,7 +18,8 @@ import (
 
 const image = "dock-local:dev"
 const label = "io.memrohq.dock.local"
-const usage = `dock create NAME [--cpus N --memory 8g --pids N --disk 40g | --storage volume --allow DOMAIN,...]
+const usage = `dock -H HOST COMMAND   Run Dock over SSH on a Linux host
+dock create NAME [--cpus N --memory 8g --pids N --disk 40g | --storage volume --allow DOMAIN,...]
 dock -w NAME limits [FLAGS]  Show or update limits while stopped
 dock list              Show workspace status and agent configuration
 dock -w NAME COMMAND   Select a workspace (default if omitted)
@@ -45,7 +46,7 @@ type workspace struct {
 }
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	if err := dispatch(os.Args[1:]); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() > 0 {
 			os.Exit(exit.ExitCode())

@@ -24,6 +24,9 @@ Give two coding agents the same checkout and one can change a dependency while t
 | Leave an agent working while you close the terminal | Run it in tmux and reconnect while the workspace is running |
 | Undo a dependency upgrade | Restore a snapshot of that workspace, including its installed packages |
 | Pick up tomorrow | Start the workspace again with your files and tools in place |
+| Keep an agent running | `dock agent create dev --type claude` installs it, starts it and brings it back if it stops |
+| Try three ideas from one setup | `dock fork dev idea1` copies a snapshot, installed packages included |
+| Keep working with the laptop closed | `dock -H me@server ...` runs the same commands on a Linux machine you own |
 
 ## How it works
 
@@ -97,7 +100,16 @@ From VS Code on Windows, open PowerShell in this checkout and run
 
 gVisor needs Linux, so on a Mac Dock runs inside a small Linux VM, as it does
 in WSL2 on Windows. [Lima](https://lima-vm.io) runs the VM with Apple's own
-virtualization, on Apple Silicon and Intel. You need Lima and Go 1.26+:
+virtualization, on Apple Silicon and Intel. With Homebrew:
+
+```sh
+brew tap memrohq/dock https://github.com/memrohq/dock
+brew install memrohq/dock/dock
+dock setup
+dock create demo
+```
+
+Or from a checkout, with Lima and Go 1.26+:
 
 ```sh
 brew install lima go
@@ -118,7 +130,18 @@ update Dock in the VM. `limactl stop dock` frees the VM's memory, and the next
 
 ## Run an agent
 
-From the host, reconnect with `./dock ssh demo`. Inside the guest, install
+The quickest way is a template. It creates the workspace, installs a pinned
+version of the agent's CLI, and keeps it running:
+
+```sh
+./dock agent create dev --type claude   # or codex, gemini
+./dock -w dev shell                      # then: tmux attach -t dock-agent, and sign in
+```
+
+Dock never handles the agent's credentials: you sign in inside the
+workspace. See [docs/templates.md](docs/templates.md).
+
+To set one up by hand: from the host, reconnect with `./dock ssh demo`. Inside the guest, install
 your preferred CLI and sign in. For example, run Claude Code in tmux.
 
 ```sh
@@ -148,6 +171,10 @@ These examples use the default workspace. For a named workspace, put
 | `./dock stop` | End processes and keep workspace files |
 | `./dock up` | Start again or reconnect the proxy |
 | `./dock init --browser` | Build the optional Chromium image for the next start |
+| `./dock create NAME --cpus 4 --memory 8g --disk 40g` | Set a workspace's limits ([docs/limits.md](docs/limits.md)) |
+| `./dock create NAME --allow github.com,registry.npmjs.org` | Allow HTTPS only to those hosts ([docs/egress.md](docs/egress.md)) |
+| `./dock fork SRC NEW` | New workspace from SRC's snapshot ([docs/fork.md](docs/fork.md)) |
+| `./dock -H me@server list` | Run any command on a Linux host over SSH ([docs/remote.md](docs/remote.md)) |
 
 <details>
 <summary><b>Named workspaces</b></summary>
@@ -317,14 +344,17 @@ A program in the guest can upload data to public HTTPS endpoints.
   local host. Anyone controlling the runtime can read the workspace.
   It is unsuitable for hosting mutually untrusted users on a shared daemon.
 - `/workspace` maps to the selected workspace's storage on the host. Treat
-  everything there as guest-controlled. Keep backups. Disk usage has no quota.
-- The root filesystem is read-only. The guest has one CPU, 1 GiB of memory,
-  128 processes, temporary /tmp storage and no Docker socket.
+  everything there as guest-controlled. Keep backups. Disk usage has no quota
+  unless you set `--disk`.
+- The root filesystem is read-only. By default the guest has one CPU, 1 GiB
+  of memory, 128 processes, temporary /tmp storage and no Docker socket.
+  Change the limits with `--cpus`, `--memory` and `--pids`.
 - Network access uses an HTTP CONNECT proxy to public addresses on port 443.
   Private addresses and metadata endpoints are blocked. Clients must support
   proxy settings. The proxy allows 16 concurrent connections and about 5 GiB
-  of combined traffic per proxy lifetime.
-- Native macOS and remote hosting are outside this preview.
+  of combined traffic per proxy lifetime. `--allow` narrows it to named hosts.
+- macOS runs Dock in a Lima VM. Remote hosts are reached over SSH; Dock
+  disables agent forwarding and requires a known host key.
 
 ## Other installation options
 

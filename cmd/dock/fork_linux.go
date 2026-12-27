@@ -88,14 +88,27 @@ func forkSnapshot(base string, args []string) error {
 		if err != nil {
 			return err
 		}
-		if err = terminal("sudo", "-n", "umount", filepath.Join(stage, saved.Volume)); err != nil {
+		dir := filepath.Join(stage, saved.Volume)
+		if err = terminal("umount", dir); err != nil {
 			return err
 		}
+		final := filepath.Join(target, saved.Volume)
+		if err = changeQuota(dir, final); err != nil {
+			return err
+		}
+		defer func() {
+			if clean {
+				if e := changeQuota(final, ""); e != nil {
+					fmt.Fprintln(os.Stderr, "quota cleanup:", e)
+				}
+			}
+		}()
 		clean = true
 	}
 	if err = unix.Renameat2(unix.AT_FDCWD, stage, unix.AT_FDCWD, target, unix.RENAME_NOREPLACE); err != nil {
 		return err
 	}
+	clean = false
 	fmt.Printf("Forked %s from %s/%s.\n", args[1], args[0], name)
 	return nil
 }

@@ -64,7 +64,16 @@ func (l limits) parsed(args []string) (limits, error) {
 	f.Int64Var(&l.CPUs, "cpus", l.CPUs, "CPU count")
 	f.Int64Var(&l.Pids, "pids", l.Pids, "process limit")
 	for name, dest := range map[string]*int64{"disk": &l.Disk, "memory": &l.Memory} {
-		f.Func(name, "size", func(s string) error { v, e := size(s); *dest = v; return e })
+		f.Func(name, "size", func(s string) error {
+			if name == "disk" && s == "none" {
+				l.Disk = 0
+				l.Volume = ""
+				return nil
+			}
+			v, e := size(s)
+			*dest = v
+			return e
+		})
 	}
 	if err := f.Parse(args); err != nil {
 		return l, err
@@ -117,8 +126,8 @@ func mountDisk(root string, l limits) error {
 		return errors.New("missing quota mount point")
 	}
 	if mounted, _ := output("findmnt", "-rn", "-M", mount, "-o", "SOURCE"); mounted == "" {
-		if err := terminal("sudo", "-n", "mount", "-t", "ext4", "-o", "loop,nodev,nosuid", image, mount); err != nil {
-			return fmt.Errorf("mount quota disk (requires sudo mount): %w", err)
+		if err := terminal("mount", mount); err != nil {
+			return fmt.Errorf("mount quota disk (run dock limits --disk with the current size to register an existing image): %w", err)
 		}
 	}
 	device, err := output("findmnt", "-rn", "-M", mount, "-o", "SOURCE")
@@ -134,20 +143,28 @@ func mountDisk(root string, l limits) error {
 
 func (w workspace) saveLimits(l limits, source string) error {
 	root := filepath.Dir(w.dir)
-	if l.Disk != 0 && (l.Disk != w.resources().Disk || source != w.data()) {
+	if l.Disk != w.resources().Disk || l.Disk != 0 && source != w.data() {
+		if err := confirmQuota(); err != nil {
+			return err
+		}
+		if l.Disk == 0 {
+			return w.uncap(l, source)
+		}
 		dir, err := os.MkdirTemp(root, "disk-")
 		if err != nil {
 			return err
 		}
 		l.Volume = filepath.Base(dir)
 		image := dir + ".ext4"
-		committed := false
+		committed, registered := false, false
 		defer func() {
 			if !committed {
-				if target, _ := output("findmnt", "-rn", "-M", dir, "-o", "SOURCE"); target != "" {
-					_ = terminal("sudo", "-n", "umount", dir)
-				}
-				if os.Remove(dir) == nil {
+				if registered {
+					if err := removeQuota(dir); err != nil {
+						fmt.Fprintln(os.Stderr, "quota cleanup:", err)
+					}
+				} else {
+					_ = os.Remove(dir)
 					_ = os.Remove(image)
 				}
 			}
@@ -164,6 +181,10 @@ func (w workspace) saveLimits(l limits, source string) error {
 		if err = terminal("mkfs.ext4", "-q", "-m", "0", "-E", fmt.Sprintf("root_owner=%d:%d", os.Getuid(), os.Getgid()), image); err != nil {
 			return err
 		}
+		if err = changeQuota("", dir); err != nil {
+			return err
+		}
+		registered = true
 		if err = mountDisk(root, l); err != nil {
 			return err
 		}
@@ -175,11 +196,7 @@ func (w workspace) saveLimits(l limits, source string) error {
 		}
 		committed = true
 		if old := w.resources().Volume; old != "" {
-			oldDir := filepath.Join(root, old)
-			if terminal("sudo", "-n", "umount", oldDir) == nil {
-				_ = os.Remove(oldDir + ".ext4")
-				_ = os.Remove(oldDir)
-			}
+			return removeQuota(filepath.Join(root, old))
 		}
 		return nil
 	}

@@ -35,3 +35,27 @@ func TestLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoveDiskLimit(t *testing.T) {
+	l := defaults()
+	l.Disk, l.Volume = 64<<20, "disk-123"
+	got, err := l.parsed([]string{"--disk", "none"})
+	if err != nil || got != defaults() {
+		t.Fatal(got, err)
+	}
+	if _, err = l.parsed([]string{"--memory", "none"}); err == nil {
+		t.Fatal("memory cannot be disabled")
+	}
+}
+
+func TestQuotaEntry(t *testing.T) {
+	got, err := quotaEntry("/home/a b/disk-1")
+	if err != nil || got != `/home/a\040b/disk-1.ext4 /home/a\040b/disk-1 ext4 loop,user,noauto,nodev,nosuid,exec 0 0 # dock-quota` {
+		t.Fatal(got, err)
+	}
+	for _, bad := range []string{"relative", "/a/../b", "/a\nb", "/a#b", `/a\012b`} {
+		if _, err := quotaEntry(bad); err == nil {
+			t.Fatal(bad)
+		}
+	}
+}

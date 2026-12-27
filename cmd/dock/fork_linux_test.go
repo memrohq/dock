@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -48,5 +50,44 @@ func TestForkIndependent(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(workspaceFor(base, "again").dir, "pkg"))
 	if err != nil || string(b) != "original" {
 		t.Fatal(err, string(b))
+	}
+}
+
+// Use a real filesystem capability probe. The same test exercises ordinary
+// copies on ext4 and inspects shared extents on a reflink-capable test volume.
+func TestForkCopyOnWrite(t *testing.T) {
+	base := t.TempDir()
+	w := workspaceFor(base, "src")
+	if err := w.prepare(true); err != nil {
+		t.Fatal(err)
+	}
+	snap := filepath.Join(filepath.Dir(w.dir), "snapshots", "ready")
+	if err := os.MkdirAll(snap, 0700); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(snap, "data")
+	data := bytes.Repeat([]byte("snapshot"), 128<<10)
+	if err := os.WriteFile(src, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := forkSnapshot(base, []string{"src", "child"}); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(workspaceFor(base, "child").dir, "data")
+	probe := filepath.Join(base, "probe")
+	if exec.Command("cp", "--reflink=always", src, probe).Run() == nil {
+		if out, err := exec.Command("filefrag", "-sv", probe).Output(); err == nil && bytes.Contains(out, []byte("shared")) {
+			out, err = exec.Command("filefrag", "-sv", dst).Output()
+			if err != nil || !bytes.Contains(out, []byte("shared")) {
+				t.Fatalf("fork did not share extents: %v %s", err, out)
+			}
+			t.Log("verified shared extents")
+		}
+	}
+	if err := os.WriteFile(dst, []byte("edit"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(src); err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("snapshot changed after fork write: %v", err)
 	}
 }

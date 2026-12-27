@@ -10,6 +10,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY --from=builder /out/ /usr/local/bin/
 COPY image/workspace-shell image/workspace-apt image/workspace-supervise /usr/local/bin/
 RUN chmod 0755 /usr/local/bin/workspace-shell /usr/local/bin/workspace-apt /usr/local/bin/workspace-supervise
+# Seed pip once in the image at its final absolute prefix.
+RUN python3 -m venv /workspace/.venv && tar -C /workspace -cf /opt/venv.tar .venv && rm -rf /workspace/.venv
 WORKDIR /workspace
 ENTRYPOINT ["/usr/bin/tini","--","/usr/local/bin/dock-init"]
 

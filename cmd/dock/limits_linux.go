@@ -13,12 +13,13 @@ import (
 )
 
 type limits struct {
-	CPUs   int64
-	Memory int64
-	Pids   int64
-	Disk   int64
-	Volume string
-	Allow  string
+	CPUs    int64
+	Memory  int64
+	Pids    int64
+	Disk    int64
+	Volume  string
+	Allow   string
+	Storage string
 }
 
 func defaults() limits { return limits{CPUs: 1, Memory: 1 << 30, Pids: 128} }
@@ -35,6 +36,9 @@ func (l limits) validate() error {
 		if _, err := domains(l.Allow); err != nil {
 			return err
 		}
+	}
+	if l.Storage != "" && (l.Storage != "volume" || l.Disk != 0 || native()) {
+		return errors.New("use --storage volume only with Docker and without --disk")
 	}
 	if l.CPUs < 1 || l.CPUs > 4096 || l.Pids < 1 || l.Pids > 4194304 || l.Memory < 6<<20 || l.Memory > 1<<50 || l.Disk != 0 && (l.Disk < 64<<20 || l.Disk > 1<<50) {
 		return errors.New("invalid limits: use 1–4096 CPUs, 1–4194304 PIDs, at least 6m memory and 64m disk")
@@ -56,6 +60,7 @@ func (l limits) parsed(args []string) (limits, error) {
 	f := flag.NewFlagSet("limits", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	f.Func("allow", "DNS allowlist", func(value string) error { _, err := domains(value); l.Allow = strings.ToLower(value); return err })
+	f.StringVar(&l.Storage, "storage", l.Storage, "volume")
 	f.Int64Var(&l.CPUs, "cpus", l.CPUs, "CPU count")
 	f.Int64Var(&l.Pids, "pids", l.Pids, "process limit")
 	for name, dest := range map[string]*int64{"disk": &l.Disk, "memory": &l.Memory} {
@@ -87,6 +92,9 @@ func loadLimits(root string) (limits, error) {
 	return l, l.validate()
 }
 func (w workspace) data() string {
+	if w.resources().Storage == "volume" {
+		return filepath.Join(filepath.Dir(w.dir), "vol", "home")
+	}
 	if v := w.resources().Volume; v != "" {
 		return filepath.Join(filepath.Dir(w.dir), v, "home")
 	}

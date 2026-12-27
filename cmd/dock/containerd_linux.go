@@ -144,7 +144,11 @@ func (w workspace) nativeStart() (string, error) {
 	rand.Read(raw[:])
 	id := hex.EncodeToString(raw[:])
 	config := filepath.Join(filepath.Dir(w.dir), "runsc.toml")
-	if err = replaceFile(config, []byte("[runsc_config]\nnetwork = \"none\"\n"), 0600); err != nil {
+	body := "[runsc_config]\nnetwork = \"none\"\n"
+	if kvmAvailable() {
+		body += "platform = \"kvm\"\n"
+	}
+	if err = replaceFile(config, []byte(body), 0600); err != nil {
 		return "", err
 	}
 	item, err := c.NewContainer(ctx, id, client.WithRuntime(shim, &runtimeoptions.Options{ConfigPath: config}), client.WithImage(img), client.WithSnapshotter("overlayfs"), client.WithNewSnapshot(id, img),

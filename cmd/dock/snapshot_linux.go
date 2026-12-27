@@ -59,6 +59,9 @@ func (w workspace) snapshots(args []string, running bool) error {
 	// exchange, the same path holds the previous home, even if Dock exits.
 	backup := "before-" + time.Now().UTC().Format("20060102-150405") + "-" + strings.ToLower(rand.Text()[:8])
 	previous := filepath.Join(store, backup)
+	if w.resources().Storage == "volume" {
+		return w.restoreVolume(path, previous)
+	}
 	if w.resources().Disk != 0 {
 		if err := copySnapshot(w.data(), previous); err != nil {
 			return err

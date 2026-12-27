@@ -25,7 +25,13 @@ type coordinator struct {
 	Port    int
 	Token   string
 	Machine string `json:"machine_id"`
+	// Mac is set when the coordinator runs on the Mac outside Dock's Lima VM.
+	Mac bool `json:"-"`
 }
+
+// macHost is how a Lima VM reaches the Mac's loopback. The address is fixed
+// here, never read from a file, so a changed file can't redirect the token.
+const macHost = "host.lima.internal"
 
 func localBoard() (coordinator, bool) {
 	var c coordinator
@@ -36,11 +42,18 @@ func localBoard() (coordinator, bool) {
 	if home == "" || os.Getenv("DOCK_MEMRO") == "off" {
 		return c, false
 	}
-	b, err := os.ReadFile(filepath.Join(home, ".memro", "local.json"))
-	if err != nil || json.Unmarshal(b, &c) != nil {
-		return c, false
+	valid := func() bool { return c.Enabled && c.Port > 0 && c.Port <= 65535 && c.Token != "" && c.Machine != "" }
+	if b, err := os.ReadFile(filepath.Join(home, ".memro", "local.json")); err == nil && json.Unmarshal(b, &c) == nil && valid() {
+		return c, true
 	}
-	return c, c.Enabled && c.Port > 0 && c.Port <= 65535 && c.Token != "" && c.Machine != ""
+	// Written by setup-macos.sh from the Mac's own coordinator settings.
+	// shortcut: a rotated coordinator token needs setup-macos.sh again, upgrade if tokens start rotating.
+	c = coordinator{}
+	if b, err := os.ReadFile(filepath.Join(home, ".memro", "dock-mac.json")); err == nil && json.Unmarshal(b, &c) == nil && valid() {
+		c.Mac = true
+		return c, true
+	}
+	return coordinator{}, false
 }
 
 // Keep authentication and updates on one loopback connection. Never follow
@@ -51,6 +64,9 @@ func (c coordinator) report(session, name, state string, since time.Time) bool {
 		return false
 	}
 	address := fmt.Sprintf("127.0.0.1:%d", c.Port)
+	if c.Mac {
+		address = fmt.Sprintf("%s:%d", macHost, c.Port)
+	}
 	conn, err := net.DialTimeout("tcp", address, 200*time.Millisecond)
 	if err != nil {
 		return false

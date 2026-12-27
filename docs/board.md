@@ -1,8 +1,14 @@
 # Optional Memro board reporting
 
 Run Memro's local coordinator on the Linux host that runs Dock. For a
-remote workspace this is the remote host. For Lima it is the VM. Connecting
-only the Mac client does not automatically connect the separate VM.
+remote workspace this is the remote host.
+
+On macOS, Memro runs on the Mac and Dock in its Lima VM. `setup-macos.sh`
+(and `dock setup`) copies the Mac coordinator's port, token and machine id
+into a private file in the VM, `~/.memro/dock-mac.json`, and Dock reaches the
+coordinator at `host.lima.internal`, Lima's fixed address for the Mac. Cards
+then show on the Mac's own board. Run setup again if Memro's local token
+changes. A coordinator inside the VM, if you run one, takes precedence.
 
 With a local coordinator enabled, the workspace proxy samples supervised
 agents once a second and renews live cards every 30 seconds. Existing

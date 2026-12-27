@@ -90,11 +90,11 @@ func (w workspace) guestSpec(_ context.Context, _ oci.Client, _ *containers.Cont
 
 	s.Mounts = append(s.Mounts,
 		specs.Mount{Destination: "/tmp", Type: "tmpfs", Source: "tmpfs", Options: []string{"rw", "noexec", "nosuid", "nodev", "size=64m", "mode=1777"}},
-		specs.Mount{Destination: "/workspace", Type: "bind", Source: w.dir, Options: []string{"bind", "rw", "nosuid", "nodev"}})
-	memory, quota, period := int64(1<<30), int64(100000), uint64(100000)
+		specs.Mount{Destination: "/workspace", Type: "bind", Source: w.data(), Options: []string{"bind", "rw", "nosuid", "nodev"}})
+	memory, quota, period := w.resources().Memory, w.resources().CPUs*100000, uint64(100000)
 	s.Linux.Resources.Memory = &specs.LinuxMemory{Limit: &memory}
 	s.Linux.Resources.CPU = &specs.LinuxCPU{Quota: &quota, Period: &period}
-	s.Linux.Resources.Pids = &specs.LinuxPids{Limit: new(int64(128))}
+	s.Linux.Resources.Pids = &specs.LinuxPids{Limit: new(w.resources().Pids)}
 	return nil
 }
 

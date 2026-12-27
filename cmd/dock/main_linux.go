@@ -14,13 +14,12 @@ import (
 	"strings"
 	"syscall"
 	"time"
-
-	"github.com/memrohq/dock/internal/network"
 )
 
 const image = "dock-local:dev"
 const label = "io.memrohq.dock.local"
-const usage = `dock create NAME       Create and start a workspace
+const usage = `dock create NAME [--cpus N --memory 8g --pids N --disk 40g --allow DOMAIN,...]
+dock -w NAME limits [FLAGS]  Show or update limits while stopped
 dock list              Show workspace status and agent configuration
 dock -w NAME COMMAND   Select a workspace (default if omitted)
 dock init [--browser]  Build the guest from the Dock checkout
@@ -33,12 +32,16 @@ dock stop [NAME]       Stop processes and preserve files
 dock snapshot NAME     Save the stopped workspace's files
 dock snapshots         List saved snapshots for this workspace
 dock restore NAME      Restore files and preserve the previous home
+dock agent create NAME --type claude|codex|gemini
 dock agent enable CMD [ARG...]  Recover this command at user startup and dock up
 dock agent disable              Disable recovery without ending live sessions`
 
 var idPattern = regexp.MustCompile("^[a-f0-9]{64}$")
 
-type workspace struct{ name, dir, key string }
+type workspace struct {
+	name, dir, key string
+	limits         *limits
+}
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -59,6 +62,9 @@ func run(args []string) error {
 	if os.Getuid() == 0 {
 		return errors.New("run as a non-root Linux or WSL user with local runtime access")
 	}
+	if len(args) >= 2 && args[0] == "agent" && args[1] == "create" {
+		return createAgent(args[2:], run)
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -77,6 +83,14 @@ func run(args []string) error {
 	if err = os.MkdirAll(root, 0700); err != nil {
 		return err
 	}
+	var settings []string
+	if args[0] == "create" && len(args) > 2 {
+		settings = args[2:]
+		args = args[:2]
+		if _, err := defaults().parsed(settings); err != nil {
+			return err
+		}
+	}
 	key, args, err := selectWorkspace(args)
 	if err != nil {
 		return err
@@ -87,6 +101,11 @@ func run(args []string) error {
 	if err = w.prepare(args[0] == "create"); err != nil {
 		return err
 	}
+	l, err := loadLimits(root)
+	if err != nil {
+		return err
+	}
+	w.limits = &l
 	if args[0] == "create" {
 		args = []string{"up"}
 	}
@@ -99,7 +118,7 @@ func run(args []string) error {
 		if _, err := os.Stat(stoppedMarker(root)); err == nil {
 			return nil
 		}
-		if s, ok := readStatus(w.dir); ok && s.State != "running" && s.State != "restarting" {
+		if s, ok := readStatus(w.data()); ok && s.State != "running" && s.State != "restarting" {
 			return nil
 		}
 		args[0] = "_recover"
@@ -143,7 +162,7 @@ func run(args []string) error {
 		}
 		return terminal("docker", "build", "--target", target, "-f", "image/Dockerfile", "-t", image, ".")
 	}
-	if len(args) > 1 && args[0] != "run" && args[0] != "ssh" && args[0] != "snapshot" && args[0] != "restore" {
+	if len(args) > 1 && args[0] != "run" && args[0] != "ssh" && args[0] != "snapshot" && args[0] != "restore" && args[0] != "limits" {
 		return errors.New(usage)
 	}
 	lock, err := os.OpenFile(filepath.Join(root, "control.lock"), os.O_CREATE|os.O_RDWR, 0600)
@@ -154,11 +173,51 @@ func run(args []string) error {
 	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
 		return err
 	}
+	l, err = loadLimits(root)
+	if err != nil {
+		return err
+	}
+	if l.Disk != 0 && args[0] != "stop" {
+		if err = mountDisk(root, l); err != nil {
+			return err
+		}
+		if err = privateDir(w.data(), false); err != nil {
+			return err
+		}
+	}
 	id, err := w.lookup()
 	if err != nil {
 		return err
 	}
+	if args[0] == "limits" {
+		settings = args[1:]
+	}
+	if len(settings) > 0 {
+		if id != "" {
+			return errors.New("stop workspace before changing limits")
+		}
+		next, err := l.parsed(settings)
+		if err != nil {
+			return err
+		}
+		if err = w.saveLimits(next, w.data()); err != nil {
+			return err
+		}
+		l = next
+		if l.Disk != 0 {
+			l, err = loadLimits(root)
+			if err != nil {
+				return err
+			}
+		}
+	}
 	switch args[0] {
+	case "limits":
+		if l.Allow != "" {
+			fmt.Println("allow=" + l.Allow)
+		}
+		fmt.Printf("cpus=%d memory=%d pids=%d disk=%d\n", l.CPUs, l.Memory, l.Pids, l.Disk)
+		return nil
 	case "snapshot", "snapshots", "restore":
 		return w.snapshots(args, id != "")
 	case "status":
@@ -166,9 +225,9 @@ func run(args []string) error {
 		if id != "" {
 			status = "running " + id[:12]
 		}
-		fmt.Println(status, "-", w.dir)
+		fmt.Println(status, "-", w.data())
 		if argv, _ := readAgent(root); argv != nil && id != "" {
-			if s, ok := readStatus(w.dir); ok {
+			if s, ok := readStatus(w.data()); ok {
 				fmt.Println("agent:", s.describe(), "since", s.At)
 			}
 		}
@@ -176,8 +235,8 @@ func run(args []string) error {
 	case "up", "_recover":
 		// Starting again, by hand or at startup, lifts a stop and a needs-attention state.
 		_ = os.Remove(stoppedMarker(root))
-		if s, ok := readStatus(w.dir); ok && s.State == "needs-attention" {
-			_ = os.Remove(statusPath(w.dir))
+		if s, ok := readStatus(w.data()); ok && s.State == "needs-attention" {
+			_ = os.Remove(statusPath(w.data()))
 		}
 		argv, err := readAgent(root)
 		if err != nil {
@@ -273,9 +332,9 @@ func (w workspace) start() error {
 	}
 	id, err := output("docker", "run", "--rm", "-d", "--pull=never", "--name", w.name, "--label", label+"="+w.name,
 		"--runtime=runsc", "--annotation", "dev.gvisor.flag.host-uds=open", "--network=none", "--read-only",
-		"--cap-drop=ALL", "--security-opt=no-new-privileges:true", "--pids-limit=128", "--memory=1g", "--cpus=1",
+		"--cap-drop=ALL", "--security-opt=no-new-privileges:true", fmt.Sprintf("--pids-limit=%d", w.resources().Pids), fmt.Sprintf("--memory=%d", w.resources().Memory), fmt.Sprintf("--cpus=%d", w.resources().CPUs),
 		"--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m", "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
-		"--mount", "type=bind,source="+w.dir+",target=/workspace", digest)
+		"--mount", "type=bind,source="+w.data()+",target=/workspace", digest)
 	if err != nil {
 		return err
 	}
@@ -357,16 +416,16 @@ func (w workspace) proxy(id string) (err error) {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer cancel()
-	p, guest, err := network.StartEgressProxyWithPolicy(ctx, w.dir, network.EgressPolicyOpen)
+	p, guest, err := w.startProxy(ctx)
 	if err != nil {
 		return err
 	}
 	defer p.Close()
-	tmp := filepath.Join(w.dir, filepath.Base(guest)+".link")
+	tmp := filepath.Join(w.data(), filepath.Base(guest)+".link")
 	if err = os.Symlink(filepath.Base(guest), tmp); err != nil {
 		return err
 	}
-	if err = os.Rename(tmp, filepath.Join(w.dir, ".e-workspace.sock")); err != nil {
+	if err = os.Rename(tmp, filepath.Join(w.data(), ".e-workspace.sock")); err != nil {
 		os.Remove(tmp)
 		return err
 	}

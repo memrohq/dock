@@ -89,6 +89,7 @@ type EgressProxy struct {
 	listener net.Listener
 	socket   string
 	allowed  map[string]struct{}
+	denied   func(string)
 	open     atomic.Bool
 	ctx      context.Context
 	cancel   context.CancelFunc
@@ -141,11 +142,18 @@ func StartEgressProxyWithPolicy(parent context.Context, workspaceDir, policy str
 	return proxy, socket, nil
 }
 
-func startEgressProxyForHosts(parent context.Context, workspaceDir string, allowed map[string]struct{}) (*EgressProxy, string, error) {
+// StartRestricted permits only explicit CONNECT hostnames, including an empty set.
+func StartRestricted(parent context.Context, workspaceDir string, allowed map[string]struct{}, denied func(string)) (*EgressProxy, string, error) {
+	if allowed == nil {
+		return nil, "", errors.New("missing allowlist")
+	}
+	return startEgressProxyForHosts(parent, workspaceDir, allowed, denied)
+}
+func startEgressProxyForHosts(parent context.Context, workspaceDir string, allowed map[string]struct{}, log ...func(string)) (*EgressProxy, string, error) {
 	runID := rand.Text()
 	name := ".e-" + strings.ReplaceAll(runID[:12], "-", "") + ".sock"
 	socketPath := filepath.Join(workspaceDir, name)
-	proxy, err := startEgressProxyWithHosts(parent, socketPath, net.DefaultResolver.LookupIP, (&net.Dialer{Timeout: 10 * time.Second}).DialContext, allowed)
+	proxy, err := startEgressProxyWithHosts(parent, socketPath, net.DefaultResolver.LookupIP, (&net.Dialer{Timeout: 10 * time.Second}).DialContext, allowed, log...)
 	if err != nil {
 		return nil, "", err
 	}
@@ -156,7 +164,7 @@ func startEgressProxy(parent context.Context, socketPath string, lookup egressLo
 	return startEgressProxyWithHosts(parent, socketPath, lookup, dial, nil)
 }
 
-func startEgressProxyWithHosts(parent context.Context, socketPath string, lookup egressLookup, dial egressDial, allowed map[string]struct{}) (*EgressProxy, error) {
+func startEgressProxyWithHosts(parent context.Context, socketPath string, lookup egressLookup, dial egressDial, allowed map[string]struct{}, log ...func(string)) (*EgressProxy, error) {
 	if socketPath == "" || !filepath.IsAbs(socketPath) || lookup == nil || dial == nil {
 		return nil, fmt.Errorf("invalid workspace egress proxy configuration")
 	}
@@ -196,6 +204,9 @@ func startEgressProxyWithHosts(parent context.Context, socketPath string, lookup
 		allowed = egressAllowedHosts
 	}
 	proxy := &EgressProxy{listener: listener, socket: socketPath, allowed: allowed, ctx: ctx, cancel: cancel, lookup: lookup, dial: dial, conns: make(map[net.Conn]struct{}), slots: make(chan struct{}, 16), maxBytes: egressMaxBytes, hosts: make(map[string]struct{})}
+	if len(log) > 0 {
+		proxy.denied = log[0]
+	}
 	go proxy.serve()
 	return proxy, nil
 }
@@ -264,25 +275,31 @@ func (p *EgressProxy) handle(client net.Conn) {
 	_ = client.SetReadDeadline(time.Now().Add(10 * time.Second))
 	reader := bufio.NewReaderSize(client, 512)
 	line, err := reader.ReadSlice('\n')
-	if err != nil || len(line) > 255 {
+	deny := func() {
+		if p.denied != nil {
+			p.denied(strings.TrimSpace(string(line)))
+		}
 		_, _ = io.WriteString(client, "DENIED\n")
+	}
+	if err != nil || len(line) > 255 {
+		deny()
 		return
 	}
 	host, port, err := p.validate(strings.TrimSpace(string(line)))
 	if err != nil || p.bytes.Load() >= p.maxBytes {
-		_, _ = io.WriteString(client, "DENIED\n")
+		deny()
 		return
 	}
 	ipCtx, cancel := context.WithTimeout(p.ctx, 10*time.Second)
 	ips, err := p.lookup(ipCtx, "ip", host)
 	cancel()
 	if err != nil || len(ips) == 0 {
-		_, _ = io.WriteString(client, "DENIED\n")
+		deny()
 		return
 	}
 	for _, ip := range ips {
 		if !publicEgressIP(ip) {
-			_, _ = io.WriteString(client, "DENIED\n")
+			deny()
 			return
 		}
 	}
@@ -296,7 +313,7 @@ func (p *EgressProxy) handle(client net.Conn) {
 		}
 	}
 	if err != nil || upstream == nil {
-		_, _ = io.WriteString(client, "DENIED\n")
+		deny()
 		return
 	}
 	p.mu.Lock()

@@ -46,7 +46,7 @@ func (w workspace) snapshots(args []string, running bool) error {
 		} else if !os.IsNotExist(err) {
 			return err
 		}
-		if err := copySnapshot(w.dir, path); err != nil {
+		if err := copySnapshot(w.data(), path); err != nil {
 			return err
 		}
 		fmt.Printf("Saved snapshot %s for %s.\n", name, w.key)
@@ -59,6 +59,16 @@ func (w workspace) snapshots(args []string, running bool) error {
 	// exchange, the same path holds the previous home, even if Dock exits.
 	backup := "before-" + time.Now().UTC().Format("20060102-150405") + "-" + strings.ToLower(rand.Text()[:8])
 	previous := filepath.Join(store, backup)
+	if w.resources().Disk != 0 {
+		if err := copySnapshot(w.data(), previous); err != nil {
+			return err
+		}
+		if err := w.saveLimits(w.resources(), path); err != nil {
+			return err
+		}
+		fmt.Printf("Restored %s. Previous files saved as %s.\n", name, backup)
+		return nil
+	}
 	if err := copySnapshot(path, previous); err != nil {
 		return err
 	}

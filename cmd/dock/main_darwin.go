@@ -8,7 +8,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 func main() {
@@ -47,6 +50,31 @@ func run(args []string) error {
 	}
 	if _, err := exec.LookPath("limactl"); err != nil {
 		return errors.New("Dock on macOS needs Lima: brew install lima, then bash scripts/setup-macos.sh")
+	}
+	// Reuse Lima's own authenticated control socket. Never replay an SSH
+	// command on failure: it may have already changed the guest.
+	if regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9._-]*$").MatchString(vm) {
+		home := os.Getenv("LIMA_HOME")
+		if home == "" {
+			if user, e := os.UserHomeDir(); e == nil {
+				home = filepath.Join(user, ".lima")
+			}
+		}
+		config := filepath.Join(home, vm, "ssh.config")
+		host := "lima-" + vm
+		if filepath.IsAbs(home) && exec.Command("ssh", "-F", config, "-O", "check", host).Run() == nil {
+			parts := []string{"cd ~/dock && exec ./dock"}
+			for _, arg := range args {
+				parts = append(parts, "'"+strings.ReplaceAll(arg, "'", "'\\''")+"'")
+			}
+			opts := []string{"-F", config}
+			if _, e := unix.IoctlGetTermios(int(os.Stdin.Fd()), unix.TIOCGETA); e == nil {
+				opts = append(opts, "-t")
+			}
+			cmd := exec.Command("ssh", append(opts, host, strings.Join(parts, " "))...)
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+			return cmd.Run()
+		}
 	}
 	status, err := exec.Command("limactl", "list", "--format", "{{.Status}}", vm).Output()
 	if err != nil || strings.TrimSpace(string(status)) == "" {

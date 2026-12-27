@@ -18,7 +18,7 @@ import (
 
 const image = "dock-local:dev"
 const label = "io.memrohq.dock.local"
-const usage = `dock create NAME [--cpus N --memory 8g --pids N --disk 40g --allow DOMAIN,...]
+const usage = `dock create NAME [--cpus N --memory 8g --pids N --disk 40g | --storage volume --allow DOMAIN,...]
 dock -w NAME limits [FLAGS]  Show or update limits while stopped
 dock list              Show workspace status and agent configuration
 dock -w NAME COMMAND   Select a workspace (default if omitted)
@@ -30,6 +30,7 @@ dock run COMMAND ...   Run a command with literal arguments
 dock status [NAME]     Show container status and persistent storage
 dock stop [NAME]       Stop processes and preserve files
 dock snapshot NAME     Save the stopped workspace's files
+dock fork SRC NEW [--snapshot NAME]  Start an independent copy
 dock snapshots         List saved snapshots for this workspace
 dock restore NAME      Restore files and preserve the previous home
 dock agent create NAME --type claude|codex|gemini
@@ -82,6 +83,12 @@ func run(args []string) error {
 	}
 	if err = os.MkdirAll(root, 0700); err != nil {
 		return err
+	}
+	if args[0] == "fork" {
+		if err := forkSnapshot(root, args[1:]); err != nil {
+			return err
+		}
+		return run([]string{"up", args[2]})
 	}
 	var settings []string
 	if args[0] == "create" && len(args) > 2 {
@@ -177,6 +184,11 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	if l.Storage == "volume" && args[0] != "stop" {
+		if err = w.volumeView(false); err != nil {
+			return err
+		}
+	}
 	if l.Disk != 0 && args[0] != "stop" {
 		if err = mountDisk(root, l); err != nil {
 			return err
@@ -199,6 +211,14 @@ func run(args []string) error {
 		next, err := l.parsed(settings)
 		if err != nil {
 			return err
+		}
+		if next.Storage != l.Storage {
+			if args[0] == "limits" {
+				return errors.New("select storage only at creation")
+			}
+			if err = w.volumeView(true); err != nil {
+				return err
+			}
 		}
 		if err = w.saveLimits(next, w.data()); err != nil {
 			return err
@@ -331,10 +351,10 @@ func (w workspace) start() error {
 		return errors.New("build the local image with dock init first")
 	}
 	id, err := output("docker", "run", "--rm", "-d", "--pull=never", "--name", w.name, "--label", label+"="+w.name,
-		"--runtime=runsc", "--annotation", "dev.gvisor.flag.host-uds=open", "--network=none", "--read-only",
+		"--runtime="+dockerRuntime(), "--annotation", "dev.gvisor.flag.host-uds=open", "--network=none", "--read-only",
 		"--cap-drop=ALL", "--security-opt=no-new-privileges:true", fmt.Sprintf("--pids-limit=%d", w.resources().Pids), fmt.Sprintf("--memory=%d", w.resources().Memory), fmt.Sprintf("--cpus=%d", w.resources().CPUs),
 		"--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m", "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
-		"--mount", "type=bind,source="+w.data()+",target=/workspace", digest)
+		"--mount", w.dockerMount(), digest)
 	if err != nil {
 		return err
 	}

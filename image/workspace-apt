@@ -1,0 +1,20 @@
+#!/bin/bash
+# Install Debian package contents without root or maintainer scripts.
+set -euo pipefail
+if [[ $# -lt 2 || $1 != install ]]; then echo "Usage: workspace-apt install PACKAGE..." >&2; exit 2; fi
+shift
+for pkg; do [[ $pkg =~ ^[a-z0-9][a-z0-9.+-]*$ ]] || { echo "Invalid package name" >&2; exit 2; }; done
+state=$HOME/.cache/workspace-apt
+mkdir -p "$state/lists/partial" "$HOME/.packages"
+archives=$(mktemp -d "$state/archives.XXXXXX")
+trap 'rm -rf -- "$archives"' EXIT
+mkdir "$archives/partial"
+echo "deb https://deb.debian.org/debian bookworm main" > "$state/sources.list"
+# Disable image cache cleanup hooks which target the read-only system.
+printf '%s\n' '#clear APT::Update::Post-Invoke;' '#clear DPkg::Post-Invoke;' > "$state/local.conf"
+options=(-c "$state/local.conf" -o Dir::Etc::sourcelist="$state/sources.list" -o Dir::Etc::sourceparts=- -o Dir::State::lists="$state/lists" -o Dir::Cache::archives="$archives" -o Dir::Cache::pkgcache="" -o Dir::Cache::srcpkgcache="" -o Debug::NoLocking=true -o Acquire::Languages=none)
+apt-get "${options[@]}" update
+apt-get "${options[@]}" --download-only --no-install-recommends -y install "$@"
+for deb in "$archives"/*.deb; do
+    [ ! -f "$deb" ] || dpkg-deb -x "$deb" "$HOME/.packages"
+done

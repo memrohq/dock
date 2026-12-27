@@ -1,0 +1,13 @@
+/dock
+/bin/
+.env
+.env.*
+!.env.example
+.aws/
+.ssh/
+*.pem
+*.key
+*.p12
+*.pfx
+.DS_Store
+*.log

@@ -1,0 +1,8 @@
+*
+!go.mod
+!go.sum
+!cmd
+cmd/*
+!cmd/dock-init
+!cmd/dock-sshd
+!image

@@ -1,0 +1,33 @@
+#!/bin/bash
+set -eu
+umask 077
+export HOME=/workspace
+cd "$HOME"
+export USER=workspace LOGNAME=workspace SHELL=/bin/bash TERM="${TERM:-xterm-256color}"
+export NPM_CONFIG_PREFIX="$HOME/.local" TMPDIR="$HOME/.tmp"
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$HOME/go/bin:$HOME/.packages/usr/bin:$PATH"
+mkdir -p "$HOME/.local/bin" "$TMPDIR"
+# Numeric sandbox UIDs have no entry in the immutable image's passwd file.
+# tmux and some package managers need a name for the current UID.
+for lib in /usr/lib/*/libnss_wrapper.so; do
+    [ -f "$lib" ] || continue
+    passwd=$(mktemp /tmp/workspace-passwd.XXXXXX)
+    { cat /etc/passwd; echo "workspace:x:$(id -u):$(id -g):Workspace:/workspace:/bin/bash"; } > "$passwd"
+    mv "$passwd" /tmp/workspace-passwd
+    export LD_PRELOAD="$lib" NSS_WRAPPER_PASSWD=/tmp/workspace-passwd NSS_WRAPPER_GROUP=/etc/group
+    break
+done
+if [ -S /workspace/.e-workspace.sock ]; then
+    export HTTPS_PROXY=http://127.0.0.1:17891
+    export ALL_PROXY="$HTTPS_PROXY" all_proxy="$HTTPS_PROXY" https_proxy="$HTTPS_PROXY" HTTP_PROXY="$HTTPS_PROXY" http_proxy="$HTTPS_PROXY"
+    export NO_PROXY=localhost,127.0.0.1,::1 no_proxy=localhost,127.0.0.1,::1 NODE_USE_ENV_PROXY=1
+fi
+if [ ! -x "$HOME/.venv/bin/python" ]; then
+    python3 -m venv "$HOME/.venv" || echo "Python environment unavailable" >&2
+fi
+if [ -x "$HOME/.venv/bin/python" ]; then
+    export VIRTUAL_ENV="$HOME/.venv" PATH="$HOME/.venv/bin:$PATH"
+fi
+arch=$(dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || gcc -dumpmachine)
+export LD_LIBRARY_PATH="$HOME/.packages/usr/lib/$arch:$HOME/.packages/lib/$arch:$HOME/.packages/usr/lib"
+exec /bin/bash "$@"

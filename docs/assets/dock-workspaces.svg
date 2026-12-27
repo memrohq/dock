@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 335" width="960" height="335" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<title>Two workspaces on one machine</title>
+<defs><pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="white" stroke-opacity=".075"/></pattern></defs>
+<rect width="960" height="335" rx="18" fill="#5746D5"/>
+<rect width="960" height="335" rx="18" fill="url(#grid)"/>
+<text x="480" y="43" font-size="14" text-anchor="middle" fill="#ebe8ff" font-family="Consolas, monospace" letter-spacing="2">ONE MACHINE  /  TWO WORKSPACES</text>
+<g transform="translate(42 74)">
+<rect width="420" height="184" rx="13" fill="white"/>
+<path d="M0 47H420" stroke="#dfdafa"/>
+<circle cx="24" cy="24" r="6" fill="#16927b"/>
+<text x="42" y="30" font-weight="600" font-size="19" fill="#291f67">frontend</text>
+<text x="391" y="29" text-anchor="end" font-size="14" fill="#5746d5">gVisor</text>
+<g font-family="Consolas, monospace" font-size="17" fill="#282443"><text x="22" y="82">$ ./dock ssh frontend</text><text x="22" y="113">$ npm run build</text></g>
+<rect x="17" y="131" width="386" height="38" rx="7" fill="#efedff"/>
+<text x="210" y="156" font-size="16" text-anchor="middle" fill="#4634b1" >UI source  ·  Node packages</text>
+</g>
+<g transform="translate(498 74)">
+<rect width="420" height="184" rx="13" fill="white"/>
+<path d="M0 47H420" stroke="#dfdafa"/>
+<circle cx="24" cy="24" r="6" fill="#16927b"/>
+<text x="42" y="30" font-weight="600" font-size="19" fill="#291f67">backend</text>
+<text x="391" y="29" text-anchor="end" font-size="14" fill="#5746d5">gVisor</text>
+<g font-family="Consolas, monospace" font-size="17" fill="#282443"><text x="22" y="82">$ ./dock ssh backend</text><text x="22" y="113">$ python -m pytest</text></g>
+<rect x="17" y="131" width="386" height="38" rx="7" fill="#efedff"/>
+<text x="210" y="156" font-size="16" text-anchor="middle" fill="#4634b1" >API source  ·  Python packages</text>
+</g>
+<text x="480" y="307" font-size="18" text-anchor="middle" fill="white" >Separate files, packages and running processes.</text>
+</svg>

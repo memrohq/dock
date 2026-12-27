@@ -1,0 +1,19 @@
+#!/bin/bash
+# Explicitly opt a restart-safe command into recovery. Never retry on user cancellation.
+set -uo pipefail
+if (( $# == 0 )); then echo 'Usage: workspace-supervise COMMAND [ARG...]' >&2; exit 2; fi
+for attempt in 1 2 3; do
+    export DOCK_RUN_ATTEMPT=$attempt
+    "$@" && exit 0
+    status=$?
+    case "$status" in
+        126|127|129|130|143) exit "$status" ;;
+    esac
+    if (( attempt == 3 )); then
+        echo 'Needs attention: command failed three times. Check the workspace before restarting.' >&2
+        exit "$status"
+    fi
+    delay=$((1 << (attempt - 1)))
+    echo "Command exited with status $status. Retrying in $delay seconds." >&2
+    sleep "$delay" || exit 1
+done

@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export HOME
+export HOME DOCK_CONFIRM_DISK=1
 HOME=$(mktemp -d)
 cleanup(){
- ./dock stop quota || true
- for d in "$HOME"/.local/share/dock*/w/quota/disk-*/; do
-   if mountpoint -q "$d"; then sudo -n umount "$d" || return; fi
+ for name in quota-child quota; do
+   if compgen -G "$HOME/.local/share/dock*/w/$name" >/dev/null; then
+     ./dock stop "$name" || return
+     ./dock -w "$name" limits --disk none || return
+   fi
  done
+ if grep -Fq "$HOME/" /etc/fstab; then return 1; fi
  rm -rf -- "$HOME"
 }
 trap cleanup EXIT
@@ -22,4 +25,22 @@ if ./dock -w quota run dd if=/dev/zero of=big bs=1M count=90; then exit 1; fi
 ./dock up quota
 ./dock -w quota run test -f marker
 ./dock -w quota run dd if=/dev/zero of=big bs=1M count=75
+./dock -w quota run truncate -s 1 big
+./dock stop quota
+dir=("$HOME"/.local/share/dock*/w/quota/disk-*/)
+umount "${dir[0]}"
+mkdir "$HOME/bin"
+printf '#!/bin/sh\nexit 1\n' >"$HOME/bin/sudo"
+chmod +x "$HOME/bin/sudo"
+PATH="$HOME/bin:$PATH" ./dock up quota
+./dock -w quota run test -f marker
+./dock stop quota
+./dock fork quota quota-child --snapshot saved
+./dock -w quota-child run test -f marker
+./dock stop quota-child
+./dock -w quota-child limits --disk none
+./dock -w quota limits --disk none
+if grep -F "$HOME/" /etc/fstab; then exit 1; fi
+./dock up quota
+./dock -w quota run test -f big
 echo 'Quota smoke passed'

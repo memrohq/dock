@@ -20,7 +20,7 @@ const image = "dock-local:dev"
 const label = "io.memrohq.dock.local"
 const usage = `dock -H HOST COMMAND   Run Dock over SSH on a Linux host
 dock create NAME [--cpus N --memory 8g --pids N --disk 40g | --storage volume --allow DOMAIN,...]
-dock -w NAME limits [FLAGS]  Show or update limits while stopped
+dock -w NAME limits [--disk SIZE|none] [FLAGS]  Show or update limits while stopped
 dock list              Show workspace status and agent configuration
 dock -w NAME COMMAND   Select a workspace (default if omitted)
 dock init [--browser]  Build the guest from the Dock checkout
@@ -191,6 +191,11 @@ func run(args []string) error {
 		}
 	}
 	if l.Disk != 0 && args[0] != "stop" {
+		if args[0] == "limits" && len(args) > 1 {
+			if err = registerLegacy(root, l, args[1:]); err != nil {
+				return err
+			}
+		}
 		if err = mountDisk(root, l); err != nil {
 			return err
 		}

@@ -1,9 +1,9 @@
 class Dock < Formula
   desc "Run coding agents in isolated Linux workspaces"
   homepage "https://dock.memro.co"
-  url "https://github.com/memrohq/dock/archive/refs/tags/v0.1.0-preview.2.tar.gz"
-  version "0.1.0-preview.2"
-  sha256 "bc5c50e0133f70c18ad9ba971fac3d648314f62ccd6ca1d0bd25809b33ba0b1f"
+  url "https://github.com/memrohq/dock/archive/refs/tags/v0.1.0-preview.3.tar.gz"
+  version "0.1.0-preview.3"
+  sha256 "5422ee45dd8d9cd0b756e0cdaf2122af521eb9970d88d6fa8dd45a51469939f3"
   license "Apache-2.0"
   depends_on :macos
   depends_on "go" => :build

@@ -8,6 +8,9 @@ fail() { echo "Dock setup: $*" >&2; exit 1; }
 command -v limactl >/dev/null || fail "Install Lima first: brew install lima"
 [[ -x ${DOCK_PREBUILT:-} ]] || command -v go >/dev/null || fail "Install Go 1.26+ first: brew install go"
 vm=${DOCK_LIMA_INSTANCE:-dock}
+# Each checkout can keep its own copy in the VM: DOCK_VM_DIR=dock-codex.
+dir=${DOCK_VM_DIR:-dock}
+[[ $dir =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || fail "DOCK_VM_DIR must be a plain folder name."
 if ! limactl list --quiet 2>/dev/null | grep -qx "$vm"; then
   echo "Creating the $vm VM (Ubuntu, Docker and gVisor; the first time takes a few minutes)..."
   limactl create --name "$vm" --tty=false scripts/lima/dock.yaml
@@ -20,17 +23,17 @@ if ! limactl shell "$vm" -- bash -c 'grep -qw "$(getent group docker | cut -d: -
   limactl stop "$vm" && limactl start --tty=false "$vm"
 fi
 echo "Copying Dock into the VM..."
-# Dock keeps workspaces on the VM's own disk; its source goes in ~/dock there.
+# Dock keeps workspaces on the VM's own disk; its source goes in ~/$dir there.
 if [[ -n ${DOCK_PREBUILT:-} ]]; then
   tar -cf - cmd internal scripts image go.mod go.sum .dockerignore
 else
   git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf -
 fi |
-  limactl shell "$vm" -- bash -c 'rm -rf ~/dock.new && mkdir ~/dock.new && tar -C ~/dock.new -xf - && rm -rf ~/dock && mv ~/dock.new ~/dock'
+  limactl shell "$vm" -- bash -c 'rm -rf ~/"$1.new" && mkdir ~/"$1.new" && tar -C ~/"$1.new" -xf - && rm -rf ~/"$1" && mv ~/"$1.new" ~/"$1"' dock "$dir"
 # A new login so the docker group applies.
-limactl shell "$vm" -- sg docker -c 'cd ~/dock && bash scripts/setup.sh'
+limactl shell "$vm" -- sg docker -c "cd ~/$dir && bash scripts/setup.sh"
 if [[ -z ${DOCK_PREBUILT:-} ]]; then
-  go build -trimpath -o dock ./cmd/dock
+  go build -trimpath -ldflags "-X main.vmDir=$dir" -o dock ./cmd/dock
 else
   "$DOCK_PREBUILT" list
 fi

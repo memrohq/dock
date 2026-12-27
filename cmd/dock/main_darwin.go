@@ -14,6 +14,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// vmDir is the folder in the VM's home that holds this checkout's Dock.
+// setup-macos.sh sets it at build time, so two checkouts never share one.
+var vmDir = "dock"
+
 func main() {
 	if err := dispatch(os.Args[1:]); err != nil {
 		var exit *exec.ExitError
@@ -44,6 +48,13 @@ func run(args []string) error {
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 		return cmd.Run()
 	}
+	dir := vmDir
+	if d := os.Getenv("DOCK_VM_DIR"); d != "" {
+		dir = d
+	}
+	if !regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9._-]*$").MatchString(dir) {
+		return errors.New("DOCK_VM_DIR must be a plain folder name")
+	}
 	vm := os.Getenv("DOCK_LIMA_INSTANCE")
 	if vm == "" {
 		vm = "dock"
@@ -63,7 +74,7 @@ func run(args []string) error {
 		config := filepath.Join(home, vm, "ssh.config")
 		host := "lima-" + vm
 		if filepath.IsAbs(home) && exec.Command("ssh", "-F", config, "-O", "check", host).Run() == nil {
-			parts := []string{"cd ~/dock && exec ./dock"}
+			parts := []string{"cd ~/" + dir + " && exec ./dock"}
 			for _, arg := range args {
 				parts = append(parts, "'"+strings.ReplaceAll(arg, "'", "'\\''")+"'")
 			}
@@ -88,7 +99,7 @@ func run(args []string) error {
 		}
 	}
 	// sg gives the docker group even on a session opened before it was added.
-	script := `cd ~/dock && exec sg docker -c "$(printf '%q ' ./dock "$@")"`
+	script := `cd ~/` + dir + ` && exec sg docker -c "$(printf '%q ' ./dock "$@")"`
 	cmd := exec.Command("limactl", append([]string{"shell", vm, "--", "bash", "-c", script, "dock"}, args...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()

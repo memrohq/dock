@@ -12,5 +12,5 @@
 <text x="640" y="326" font-size="21" text-anchor="middle" fill="white" >Agents keep their files, packages and terminals, and pick up where they stopped.</text>
 <rect x="514" y="350" width="252" height="45" rx="11" fill="white" fill-opacity=".1" stroke="white" stroke-opacity=".4"/>
 <text x="640" y="379" font-size="18" text-anchor="middle" fill="white" font-family="Consolas, monospace"><tspan fill="#cfcaff">$ </tspan>./dock create demo</text>
-<text x="640" y="431" font-size="16" text-anchor="middle" fill="#eeebff" >Linux  ·  WSL2  ·  gVisor  ·  No Memro account</text>
+<text x="640" y="431" font-size="16" text-anchor="middle" fill="#eeebff" >Linux  ·  WSL2  ·  macOS  ·  gVisor  ·  No Memro account</text>
 </svg>

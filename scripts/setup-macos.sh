@@ -37,4 +37,19 @@ if [[ -z ${DOCK_PREBUILT:-} ]]; then
 else
   "$DOCK_PREBUILT" list
 fi
+# If Memro's coordinator runs on this Mac, let Dock in the VM report agents to
+# it (docs/board.md). Only the fields Dock needs go in, in a private file.
+mac_board=$(python3 - 2>/dev/null <<'PY' || true
+import json, os
+c = json.load(open(os.path.join(os.environ.get("MEMRO_HOME") or os.path.expanduser("~"), ".memro", "local.json")))
+if c.get("enabled") and c.get("port") and c.get("token") and c.get("machine_id"):
+    print(json.dumps({k: c[k] for k in ("enabled", "port", "token", "machine_id")}))
+PY
+)
+if [[ -n $mac_board ]]; then
+  printf '%s\n' "$mac_board" | limactl shell "$vm" -- bash -c 'umask 077 && mkdir -p ~/.memro && cat > ~/.memro/dock-mac.json.new && mv ~/.memro/dock-mac.json.new ~/.memro/dock-mac.json'
+  echo "Dock agents will show on the Memro board of this Mac."
+else
+  limactl shell "$vm" -- rm -f .memro/dock-mac.json
+fi
 echo "Ready. From this directory run ./dock create demo and then ./dock ssh demo."

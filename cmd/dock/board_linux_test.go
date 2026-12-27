@@ -47,7 +47,7 @@ func TestBoardLifecycle(t *testing.T) {
 				w.Write([]byte(`{"granted":true}`))
 			}))
 			defer srv.Close()
-			c := coordinator{true, srv.Listener.Addr().(*net.TCPAddr).Port, "local", "abc"}
+			c := coordinator{Enabled: true, Port: srv.Listener.Addr().(*net.TCPAddr).Port, Token: "local", Machine: "abc"}
 			if !c.report("dock:test", "test", state, time.Now()) || claims.Load() != 1 || (releases.Load() == 1) != (mapped == "stopped" || mapped == "finished") {
 				t.Fatal("wrong lifecycle")
 			}
@@ -76,7 +76,7 @@ func TestBoardOptional(t *testing.T) {
 		w.Write([]byte(`{"proof":"invalid","machine_id":"abc"}`))
 	}))
 	defer srv.Close()
-	c := coordinator{true, srv.Listener.Addr().(*net.TCPAddr).Port, "local", "abc"}
+	c := coordinator{Enabled: true, Port: srv.Listener.Addr().(*net.TCPAddr).Port, Token: "local", Machine: "abc"}
 	b, _ := json.Marshal(c)
 	if err := os.WriteFile(filepath.Join(home, ".memro/local.json"), b, 0600); err != nil {
 		t.Fatal(err)
@@ -90,5 +90,31 @@ func TestBoardOptional(t *testing.T) {
 	t.Setenv("DOCK_MEMRO", "off")
 	if _, ok := localBoard(); ok {
 		t.Fatal("opt out ignored")
+	}
+}
+
+func TestBoardFromMac(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("MEMRO_HOME", home)
+	t.Setenv("DOCK_MEMRO", "")
+	if err := os.Mkdir(filepath.Join(home, ".memro"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	// A host field in the file is ignored: the Mac address is fixed in code.
+	body := `{"enabled":true,"port":47817,"token":"t","machine_id":"m","host":"evil.example"}`
+	if err := os.WriteFile(filepath.Join(home, ".memro/dock-mac.json"), []byte(body), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c, ok := localBoard()
+	if !ok || !c.Mac || c.Port != 47817 {
+		t.Fatal(c, ok)
+	}
+	// A coordinator inside the VM wins over the Mac's.
+	local := `{"enabled":true,"port":1234,"token":"t","machine_id":"m"}`
+	if err := os.WriteFile(filepath.Join(home, ".memro/local.json"), []byte(local), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if c, ok = localBoard(); !ok || c.Mac || c.Port != 1234 {
+		t.Fatal(c, ok)
 	}
 }
